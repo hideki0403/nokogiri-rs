@@ -6,13 +6,8 @@ use crate::core::{
     },
 };
 use async_trait::async_trait;
-use once_cell::sync::Lazy;
-use regex::Regex;
 use serde::Deserialize;
 use url::Url;
-
-static PAGE_REGEX: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"^https?:\/\/(?:(?<lang>.*).)?wikipedia\.org\/wiki\/(?<title>.*?)(?:(#|\?|\/).*)?$").unwrap());
 
 pub struct WikipediaHandler;
 
@@ -28,16 +23,13 @@ impl SummalyHandler for WikipediaHandler {
     }
 
     async fn summarize(&self, args: &SummarizeArguments) -> Option<SummaryResultWithMetadata> {
-        let url = &args.url;
-        let caps = PAGE_REGEX.captures(url.as_str())?;
-        let lang = caps.name("lang").map_or("en", |m| m.as_str());
-        let title = caps.name("title")?.as_str();
+        let (lang, title) = parse_page_url(&args.url)?;
 
         let mut options: RequestOptions = args.into();
         options.accept_mime = Some("application/json".to_string());
 
         let response = request::get(
-            format!("https://{lang}.wikipedia.org/api/rest_v1/page/summary/{title}").as_str(),
+            format!("https://{lang}.wikipedia.org/api/rest_v1/page/summary/{}", title.replace('/', "%2F")).as_str(),
             &options,
         )
         .await;
@@ -59,7 +51,10 @@ impl SummalyHandler for WikipediaHandler {
             description: Some(text_clamp(&page_content.extract, 300)),
             icon: Some("https://wikipedia.org/static/favicon/wikipedia.ico".to_string()),
             sitename: Some("Wikipedia".to_string()),
-            thumbnail: Some(format!("https://wikipedia.org/static/images/project-logos/{lang}wiki.png")),
+            thumbnail: Some(format!(
+                "https://wikipedia.org/static/images/project-logos/{}wiki.png",
+                lang.replace('-', "_")
+            )),
             ..Default::default()
         };
 
@@ -70,8 +65,40 @@ impl SummalyHandler for WikipediaHandler {
     }
 }
 
+fn parse_page_url(url: &Url) -> Option<(&str, &str)> {
+    let subdomain = url.host_str()?.strip_suffix("wikipedia.org")?;
+    let lang = subdomain.split('.').next().filter(|x| !x.is_empty()).unwrap_or("en");
+
+    // "/wiki/{title}" or "/{language variant}/{title}" (e.g. "/zh-tw/{title}")
+    let (prefix, title) = url.path().strip_prefix('/')?.split_once('/')?;
+    let is_page = prefix == "wiki" || prefix.split('-').next() == Some(lang);
+
+    is_page.then_some((lang, title))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct WikipediaApiResponse {
     pub title: String,
     pub extract: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lang_and_title_are_extracted_from_page_url() {
+        for (url, expected) in [
+            ("https://en.wikipedia.org/wiki/TCP/IP", Some(("en", "TCP/IP"))),
+            ("https://en.m.wikipedia.org/wiki/Rust?a=b#History", Some(("en", "Rust"))),
+            ("https://ja.wikipedia.org/wiki/日本", Some(("ja", "%E6%97%A5%E6%9C%AC"))),
+            ("https://zh.wikipedia.org/zh-tw/Rust", Some(("zh", "Rust"))),
+            ("https://zh-yue.wikipedia.org/wiki/Rust", Some(("zh-yue", "Rust"))),
+            ("https://wikipedia.org/wiki/Rust", Some(("en", "Rust"))),
+            ("https://en.wikipedia.org/w/index.php?title=Rust", None),
+            ("https://en.wikipedia.org/", None),
+        ] {
+            assert_eq!(parse_page_url(&Url::parse(url).unwrap()), expected, "{url}");
+        }
+    }
 }
