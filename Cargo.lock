@@ -1952,6 +1952,7 @@ dependencies = [
  "sentry",
  "serde",
  "serde_json",
+ "sha2",
  "texting_robots",
  "tokio",
  "tower",
@@ -1961,7 +1962,6 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid",
- "xxhash-rust",
 ]
 
 [[package]]
