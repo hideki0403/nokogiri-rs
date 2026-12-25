@@ -54,18 +54,27 @@ pub async fn listen() {
         .route("/url", routing::get(route::url::handler))
         .layer(axum::middleware::from_fn(middleware::logger::request_logger))
         .layer(
-            TraceLayer::new_for_http().on_response(|response: &Response, latency: Duration, _: &Span| {
-                if let Some(request_logger) = response.extensions().get::<middleware::logger::RequestLogger>() {
-                    tracing::info!(
-                        parent: None,
-                        "{} {} {} ({:.1}ms)",
-                        request_logger.method,
-                        response.status().as_str(),
-                        request_logger.uri,
-                        latency.as_secs_f64() * 1000.0
-                    );
-                }
-            }),
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &Request<Body>| {
+                    tracing::debug_span!(
+                        target: "tower_http::trace",
+                        "request",
+                        method = %request.method(),
+                        uri = middleware::logger::mask_secret_key(request.uri()),
+                    )
+                })
+                .on_response(|response: &Response, latency: Duration, _: &Span| {
+                    if let Some(request_logger) = response.extensions().get::<middleware::logger::RequestLogger>() {
+                        tracing::info!(
+                            parent: None,
+                            "{} {} {} ({:.1}ms)",
+                            request_logger.method,
+                            response.status().as_str(),
+                            request_logger.uri,
+                            latency.as_secs_f64() * 1000.0
+                        );
+                    }
+                }),
         )
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
 
