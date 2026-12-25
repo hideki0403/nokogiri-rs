@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use scraper::Html;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 /* Summary */
@@ -87,8 +88,10 @@ pub struct SummarizeArguments {
 #[derive(Debug, Deserialize)]
 pub struct OEmbedData {
     pub r#type: String,
-    pub version: String,
+    pub version: Value,
     pub html: String,
-    pub width: u32,
-    pub height: u32,
+    #[serde(default)]
+    pub width: Value,
+    #[serde(default)]
+    pub height: Value,
 }

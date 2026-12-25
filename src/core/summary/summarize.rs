@@ -9,6 +9,7 @@ use crate::core::{
 use async_trait::async_trait;
 use htmlentity::{self, entity::ICodedDataTrait};
 use scraper::Html;
+use serde_json::Value;
 use url::Url;
 
 pub async fn resolve_oembed(url: &Url, href: Option<String>, args: &SummarizeArguments) -> Option<Player> {
@@ -16,9 +17,14 @@ pub async fn resolve_oembed(url: &Url, href: Option<String>, args: &SummarizeArg
 
     let href = resolve_absolute_url(url, &href.unwrap())?;
     let response = request::get(&href, &args.into()).await.ok()?.success()?;
-    let oembed = serde_json::from_str::<OEmbedData>(response.text().await?.as_str()).ok()?;
 
-    if oembed.version != "1.0" || !matches!(oembed.r#type.as_str(), "video" | "rich") {
+    parse_oembed(&response.text().await?)
+}
+
+fn parse_oembed(json: &str) -> Option<Player> {
+    let oembed = serde_json::from_str::<OEmbedData>(json).ok()?;
+
+    if (oembed.version != "1.0" && oembed.version != 1.0) || !matches!(oembed.r#type.as_str(), "video" | "rich") {
         tracing::debug!("unsupported oembed (version: {}, type: {})", oembed.version, oembed.r#type);
         return None;
     }
@@ -51,14 +57,15 @@ pub async fn resolve_oembed(url: &Url, href: Option<String>, args: &SummarizeArg
         return None;
     }
 
-    let width = iframe.attr("width").and_then(|w| w.parse::<u32>().ok()).or(Some(oembed.width));
-    let mut height = iframe.attr("height").and_then(|h| h.parse::<u32>().ok()).or(Some(oembed.height));
-
-    if height.is_none() {
-        return None;
-    } else if height.unwrap() > 1024 {
-        height = Some(1024);
-    }
+    let width = iframe
+        .attr("width")
+        .and_then(|w| w.parse::<u32>().ok())
+        .or_else(|| parse_dimension(&oembed.width));
+    let height = iframe
+        .attr("height")
+        .and_then(|h| h.parse::<u32>().ok())
+        .or_else(|| parse_dimension(&oembed.height))?
+        .min(1024);
 
     const ALLOWED_PERMISSION_POLICY: [&str; 6] = [
         "autoplay",
@@ -87,9 +94,14 @@ pub async fn resolve_oembed(url: &Url, href: Option<String>, args: &SummarizeArg
     Some(Player {
         url: Some(iframe_url.to_string()),
         width,
-        height,
+        height: Some(height),
         allow: permissions.iter().map(|s| s.to_string()).collect(),
     })
+}
+
+fn parse_dimension(value: &Value) -> Option<u32> {
+    let number = value.as_u64().or_else(|| value.as_str()?.parse().ok())?;
+    u32::try_from(number).ok()
 }
 
 pub fn resolve_player(url: &Url, html: &Html, search_with_twitter_player: bool) -> Option<Player> {
@@ -340,6 +352,23 @@ impl SummarizeHandler for GenericSummarizeHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn oembed_dimensions_are_parsed() {
+        let size = |version: Value, width: Value, height: Value| {
+            let html = r#"<iframe src="https://example.com/"></iframe>"#;
+            let oembed = json!({ "version": version, "type": "rich", "html": html, "width": width, "height": height });
+            parse_oembed(&oembed.to_string()).map(|player| (player.width, player.height))
+        };
+
+        assert_eq!(size(json!("1.0"), json!(640), json!(360)), Some((Some(640), Some(360))));
+        assert_eq!(size(json!("1.0"), json!("640"), json!("360")), Some((Some(640), Some(360))));
+        assert_eq!(size(json!("1.0"), json!(null), json!(2000)), Some((None, Some(1024))));
+        assert_eq!(size(json!(1.0), json!("100%"), json!(400)), Some((None, Some(400))));
+        assert_eq!(size(json!("1.0"), json!(640), json!(null)), None);
+        assert_eq!(size(json!("2.0"), json!(640), json!(360)), None);
+    }
 
     #[test]
     fn twitter_player_is_ignored_only_for_large_image() {
