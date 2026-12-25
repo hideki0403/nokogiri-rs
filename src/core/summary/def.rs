@@ -21,6 +21,7 @@ pub enum ThumbnailStyle {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct SummaryResult {
     pub title: String,
     pub icon: Option<String>,
