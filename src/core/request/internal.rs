@@ -108,6 +108,16 @@ impl ResponseWrapper {
         Self { response }
     }
 
+    pub fn success(self) -> Option<Self> {
+        let status = self.response.status();
+        if !status.is_success() {
+            tracing::debug!("Non-success status code (URL: {}): {}", self.response.url(), status);
+            return None;
+        }
+
+        Some(self)
+    }
+
     pub async fn text(mut self) -> Option<String> {
         let content_type = self.content_type();
 

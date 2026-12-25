@@ -26,7 +26,7 @@ impl SummalyHandler for RedditHandler {
         options.user_agent = request::UserAgentList::TwitterBot;
 
         let url = &args.url;
-        let response = request::get(url.as_str(), &options).await.ok()?;
+        let response = request::get(url.as_str(), &options).await.ok()?.success()?;
         let summarized = summarize::generic_summarize(url, response.text().await?, args).await?;
 
         Some(SummaryResultWithMetadata {

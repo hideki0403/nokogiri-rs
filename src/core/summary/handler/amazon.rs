@@ -37,7 +37,7 @@ impl SummalyHandler for AmazonHandler {
         let mut options: RequestOptions = args.into();
         options.user_agent = request::UserAgentList::TwitterBot;
 
-        let response = request::get(args.url.as_str(), &options).await.ok()?;
+        let response = request::get(args.url.as_str(), &options).await.ok()?.success()?;
 
         let body = response.text().await?;
         let summarized = summarize::execute_summarize(&args.url, body, args, &AmazonSummarizeHandler).await?;
