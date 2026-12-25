@@ -6,7 +6,7 @@ use reqwest_middleware::{Error as ReqwestMiddlewareError, Middleware, Next};
 use std::{
     error::Error,
     fmt,
-    net::{IpAddr, Ipv4Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 use url::{Host, Url};
 
@@ -56,21 +56,26 @@ impl Middleware for BlockNonGlobalIpMiddleware {
 fn is_non_global_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
-            ip.is_private() ||
-                is_cgnat_ipv4(ip) ||
-                ip.is_loopback() ||
-                ip.is_link_local() ||
-                ip.is_broadcast() ||
-                ip.is_unspecified() ||
-                ip.is_multicast()
+            ip.is_private()
+                || is_cgnat_ipv4(ip)
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_broadcast()
+                || ip.is_unspecified()
+                || ip.is_multicast()
         }
         IpAddr::V6(ip) => {
-            if let Some(ipv4) = ip.to_ipv4() {
+            if let Some(ipv4) = ip.to_ipv4_mapped() {
                 return is_non_global_ip(IpAddr::V4(ipv4));
             }
-            ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_unspecified() || ip.is_multicast()
+            is_ipv4_compatible(ip) || ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_multicast()
         }
     }
+}
+
+// ::/96, including ::1 (=loopback) and :: (=unspecified)
+fn is_ipv4_compatible(ip: Ipv6Addr) -> bool {
+    ip.segments()[..6] == [0; 6]
 }
 
 // Block Carrier-Grade NAT IPv4 addresses
@@ -110,4 +115,33 @@ pub async fn enforce_non_global_ip_block(url: &Url) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_global_ipv6_is_blocked() {
+        for ip in [
+            "::",
+            "::1",
+            "::127.0.0.1",
+            "::8.8.8.8",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "fc00::1",
+            "fe80::1",
+            "ff02::1",
+        ] {
+            assert!(is_non_global_ip(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[test]
+    fn global_ipv6_is_allowed() {
+        for ip in ["2606:4700:4700::1111", "::ffff:8.8.8.8"] {
+            assert!(!is_non_global_ip(ip.parse().unwrap()), "{ip}");
+        }
+    }
 }
