@@ -7,7 +7,6 @@ use axum::{Json, extract::Query, http::HeaderMap, response::IntoResponse};
 use reqwest::StatusCode;
 use serde::Deserialize;
 use url::Url;
-use urlencoding::decode;
 
 #[derive(Deserialize, Debug)]
 pub struct ReqParams {
@@ -58,13 +57,7 @@ pub async fn handler(req_headers: HeaderMap, Query(params): Query<ReqParams>) ->
         }
     }
 
-    let url_string = url_str.unwrap();
-    let decoded_url = decode(&url_string);
-    if decoded_url.is_err() {
-        return Ok((StatusCode::BAD_REQUEST, "URL Decode failed").into_response());
-    }
-
-    let url = Url::parse(decoded_url.unwrap().as_ref());
+    let url = Url::parse(&url_str.unwrap());
     if url.is_err() {
         return Ok((StatusCode::BAD_REQUEST, "Invalid URL").into_response());
     }
