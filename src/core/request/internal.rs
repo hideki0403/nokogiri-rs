@@ -25,7 +25,6 @@ pub static CLIENT: Lazy<ClientWithMiddleware> = Lazy::new(|| {
     let client = Client::builder()
         .user_agent(UserAgentList::Default.to_string())
         .redirect(Policy::none())
-        .timeout(Duration::from_millis(CONFIG.general.operation_timeout))
         .read_timeout(response_timeout)
         .connect_timeout(response_timeout)
         .dns_resolver(Arc::new(resolver::CustomDnsResolver))

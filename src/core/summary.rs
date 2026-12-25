@@ -4,6 +4,8 @@ use crate::{
 };
 use language_tags::LanguageTag;
 use once_cell::sync::Lazy;
+use std::time::Duration;
+use tokio::time::timeout;
 
 pub mod def;
 pub mod handler;
@@ -52,7 +54,14 @@ pub async fn summary(args: SummarizeArguments) -> Option<def::SummaryResult> {
         if handler.test(url) {
             tracing::debug!("Using handler: {}", handler.id());
 
-            let summary = match handler.summarize(&args).await {
+            let operation_timeout = Duration::from_millis(CONFIG.general.operation_timeout);
+            let result = timeout(operation_timeout, handler.summarize(&args))
+                .await
+                .inspect_err(|_| tracing::error!("Operation timed out (URL: {})", url))
+                .ok()
+                .flatten();
+
+            let summary = match result {
                 Some(mut s) => {
                     if s.summary.url.is_none() {
                         s.summary.url = Some(url.as_str().to_string());
