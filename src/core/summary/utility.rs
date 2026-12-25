@@ -40,8 +40,9 @@ pub fn parse_html(html: &str) -> Html {
 
 pub fn select_attr(html: &Html, attr: &str, selectors: &[&(dyn Deref<Target = scraper::Selector> + Sync)]) -> Option<String> {
     for selector in selectors {
-        if let Some(element) = html.select(selector).next()
-            && let Some(value) = element.value().attr(attr)
+        if let Some(element) = html.select(selector).next() &&
+            let Some(value) = element.value().attr(attr) &&
+            !value.trim().is_empty()
         {
             return Some(value.to_string());
         }
@@ -100,6 +101,18 @@ mod tests {
             "<div class='あ'>段落 &copy;<br></div>".repeat(1000)
         );
         assert_eq!(parse_html(&html).html(), Html::parse_document(&html).html());
+    }
+
+    #[test]
+    fn empty_attributes_are_skipped() {
+        let html = parse_html(r#"<meta property="og:title" content=" "><meta name="twitter:title" content="title">"#);
+        let select = |selectors: &[&(dyn Deref<Target = scraper::Selector> + Sync)]| select_attr(&html, "content", selectors);
+
+        assert_eq!(
+            select(&[&selector::META_OG_TITLE_PROPERTY, &selector::META_TWITTER_TITLE_NAME]).as_deref(),
+            Some("title")
+        );
+        assert_eq!(select(&[&selector::META_OG_TITLE_PROPERTY]), None);
     }
 
     #[test]
