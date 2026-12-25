@@ -18,8 +18,8 @@ pub async fn resolve_oembed(url: &Url, href: Option<String>, args: &SummarizeArg
     let response = request::get(&href, &args.into()).await.ok()?.success()?;
     let oembed = serde_json::from_str::<OEmbedData>(response.text().await?.as_str()).ok()?;
 
-    if oembed.version != "1.0" && oembed.r#type != "video" && oembed.r#type != "rich" {
-        tracing::debug!("oembed type is not video or rich: {}", oembed.r#type);
+    if oembed.version != "1.0" || !matches!(oembed.r#type.as_str(), "video" | "rich") {
+        tracing::debug!("unsupported oembed (version: {}, type: {})", oembed.version, oembed.r#type);
         return None;
     }
 
