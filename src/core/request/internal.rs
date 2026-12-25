@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 use parse_size::parse_size;
 use reqwest::{
     Client, Method, Response,
-    cookie::Jar,
+    cookie::{CookieStore, Jar},
     header::{self, HeaderMap, HeaderValue},
     redirect::Policy,
 };
@@ -18,7 +18,7 @@ use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
 use std::{env, fmt, sync::Arc, time::Duration};
 use url::Url;
 
-pub static COOKIE_JAR: Lazy<Arc<Jar>> = Lazy::new(|| Arc::new(Jar::default()));
+pub static COOKIE_JAR: Lazy<Jar> = Lazy::new(Jar::default);
 
 pub static CLIENT: Lazy<ClientWithMiddleware> = Lazy::new(|| {
     let response_timeout = Duration::from_millis(CONFIG.general.response_timeout);
@@ -28,7 +28,6 @@ pub static CLIENT: Lazy<ClientWithMiddleware> = Lazy::new(|| {
         .timeout(Duration::from_millis(CONFIG.general.operation_timeout))
         .read_timeout(response_timeout)
         .connect_timeout(response_timeout)
-        .cookie_provider(Arc::clone(&COOKIE_JAR))
         .dns_resolver(Arc::new(resolver::CustomDnsResolver))
         .build()
         .unwrap();
@@ -188,13 +187,25 @@ pub async fn send(method: Method, url: &str, options: Option<&RequestOptions>) -
     } else {
         HeaderMap::new()
     };
+    let response_cookie_jar = Jar::default();
 
     loop {
+        let mut request_headers = headers.clone();
+        let cookies: Vec<_> = [&*COOKIE_JAR, &response_cookie_jar]
+            .into_iter()
+            .filter_map(|jar| jar.cookies(&current_url))
+            .map(|cookie| cookie.as_bytes().to_vec())
+            .collect();
+        if !cookies.is_empty() {
+            request_headers.insert(header::COOKIE, HeaderValue::from_bytes(&cookies.join(&b"; "[..]))?);
+        }
+
         let response = CLIENT
             .request(method.clone(), current_url.clone())
-            .headers(headers.clone())
+            .headers(request_headers)
             .send()
             .await?;
+        response_cookie_jar.set_cookies(&mut response.headers().get_all(header::SET_COOKIE).iter(), &current_url);
 
         if !response.status().is_redirection() {
             return Ok(response);
