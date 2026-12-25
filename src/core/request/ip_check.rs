@@ -108,13 +108,22 @@ pub async fn enforce_non_global_ip_block(url: &Url) -> Result<()> {
         Host::Domain(domain) => {
             let ips = resolver::lookup_ips(domain).await?;
             tracing::trace!("Resolved domain '{}' to IPs: {:?}", domain, ips);
-            if let Some(ip) = ips.iter().copied().find(|ip| is_non_global_ip(*ip)) {
-                return Err(BlockNonGlobalIpError::new(ip, Some(domain)).into());
-            }
+            enforce_resolved_ips(&ips, domain)?;
         }
     }
 
     Ok(())
+}
+
+pub fn enforce_resolved_ips(ips: &[IpAddr], domain: &str) -> Result<()> {
+    if !CONFIG.security.block_non_global_ips {
+        return Ok(());
+    }
+
+    match ips.iter().copied().find(|ip| is_non_global_ip(*ip)) {
+        Some(ip) => Err(BlockNonGlobalIpError::new(ip, Some(domain)).into()),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

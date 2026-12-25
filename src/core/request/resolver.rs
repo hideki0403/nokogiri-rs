@@ -4,6 +4,8 @@ use once_cell::sync::OnceCell;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use std::net::{IpAddr, SocketAddr};
 
+use super::ip_check;
+
 #[derive(Debug, Default, Clone)]
 pub struct CustomDnsResolver;
 
@@ -13,6 +15,7 @@ impl Resolve for CustomDnsResolver {
     fn resolve(&self, name: Name) -> Resolving {
         Box::pin(async move {
             let ips = lookup_ips(name.as_str()).await?;
+            ip_check::enforce_resolved_ips(&ips, name.as_str())?;
             let addrs: Addrs = Box::new(ips.into_iter().map(|ip_addr| SocketAddr::new(ip_addr, 0)));
             Ok(addrs)
         })
