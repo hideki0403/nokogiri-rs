@@ -1,13 +1,46 @@
-use scraper::Html;
-use std::ops::Deref;
+use html5ever::{
+    driver::{self, ParseOpts},
+    tendril::TendrilSink,
+};
+use scraper::{Html, HtmlTreeSink};
+use std::{
+    ops::Deref,
+    time::{Duration, Instant},
+};
 use url::Url;
 
 use crate::core::request;
 
+const PARSE_CHUNK_SIZE: usize = 1024;
+const PARSE_TIME_LIMIT: Duration = Duration::from_millis(500);
+
+pub fn parse_html(html: &str) -> Html {
+    let started_at = Instant::now();
+    let mut parser = driver::parse_document(HtmlTreeSink::new(Html::new_document()), ParseOpts::default());
+    let mut rest = html;
+
+    while !rest.is_empty() {
+        if started_at.elapsed() > PARSE_TIME_LIMIT {
+            tracing::warn!(
+                "HTML parsing was exceeded the time limit ({} of {} bytes were skipped)",
+                rest.len(),
+                html.len()
+            );
+            break;
+        }
+
+        let (chunk, remaining) = rest.split_at(rest.floor_char_boundary(PARSE_CHUNK_SIZE));
+        parser.process(chunk.into());
+        rest = remaining;
+    }
+
+    parser.finish()
+}
+
 pub fn select_attr(html: &Html, attr: &str, selectors: &[&(dyn Deref<Target = scraper::Selector> + Sync)]) -> Option<String> {
     for selector in selectors {
-        if let Some(element) = html.select(selector).next() &&
-            let Some(value) = element.value().attr(attr)
+        if let Some(element) = html.select(selector).next()
+            && let Some(value) = element.value().attr(attr)
         {
             return Some(value.to_string());
         }
@@ -48,4 +81,32 @@ pub async fn url_exists_check(url: &Option<Url>) -> bool {
         return false;
     }
     request::head(url.as_ref().unwrap().as_str()).await.is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::summary::selector;
+
+    #[test]
+    fn chunked_parsing_matches_whole_document_parsing() {
+        let html = format!(
+            "<!doctype html><title>日本語&amp;タイトル</title>{}",
+            "<div class='あ'>段落 &copy;<br></div>".repeat(1000)
+        );
+        assert_eq!(parse_html(&html).html(), Html::parse_document(&html).html());
+    }
+
+    #[test]
+    fn parsing_crafted_html_is_time_limited() {
+        let nested = "<div>".repeat(400_000);
+        let attributes = format!("<a {}>", (0..400_000).map(|i| format!("a{i} ")).collect::<String>());
+
+        for crafted in [nested, attributes] {
+            let started_at = Instant::now();
+            let html = parse_html(&format!("<title>title</title>{crafted}"));
+            assert!(started_at.elapsed() < Duration::from_secs(5));
+            assert_eq!(select_text(&html, &selector::TITLE).as_deref(), Some("title"));
+        }
+    }
 }

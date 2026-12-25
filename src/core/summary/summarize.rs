@@ -3,7 +3,7 @@ use crate::core::{
     summary::{
         def::*,
         selector,
-        utility::{resolve_absolute_url, select_attr, select_text, text_clamp, url_exists_check},
+        utility::{parse_html, resolve_absolute_url, select_attr, select_text, text_clamp, url_exists_check},
     },
 };
 use async_trait::async_trait;
@@ -29,7 +29,7 @@ pub async fn resolve_oembed(url: &Url, href: Option<String>, args: &SummarizeArg
         return None;
     }
 
-    let document = Html::parse_fragment(oembed_html);
+    let document = parse_html(oembed_html);
     let mut iframes = vec![];
 
     for iframe in document.select(&selector::IFRAME) {
@@ -152,7 +152,7 @@ pub async fn generic_summarize(url: &Url, str_html: String, args: &SummarizeArgu
 }
 
 pub async fn execute_summarize(url: &Url, str_html: String, args: &SummarizeArguments, handler: &dyn SummarizeHandler) -> Option<SummaryResult> {
-    let html = Html::parse_document(str_html.as_str());
+    let html = parse_html(&str_html);
 
     let title = handler.title(url, &html);
     if title.is_none() {
