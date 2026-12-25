@@ -86,16 +86,17 @@ pub async fn handler(req_headers: HeaderMap, Query(params): Query<ReqParams>) ->
         // content_length_required: params.content_length_required,
     };
 
+    let cache_scope = if secret_key.is_empty() { "public" } else { "private" };
     let mut headers = HeaderMap::new();
     let summary = summary(arguments).await;
 
     if summary.is_none() {
-        headers.insert("Cache-Control", "public, max-age=3600".parse().unwrap());
+        headers.insert("Cache-Control", format!("{cache_scope}, max-age=3600").parse().unwrap());
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, headers, "Failed to summarize the URL").into_response());
     }
 
     let response = Json(summary.unwrap()).into_response();
 
-    headers.insert("Cache-Control", "public, max-age=604800".parse().unwrap());
+    headers.insert("Cache-Control", format!("{cache_scope}, max-age=604800").parse().unwrap());
     Ok((headers, response).into_response())
 }
