@@ -301,7 +301,7 @@ impl SummarizeHandler for GenericSummarizeHandler {
     }
 
     fn player(&self, url: &Url, html: &Html, is_summary_large_image: bool) -> Option<Player> {
-        resolve_player(url, html, is_summary_large_image)
+        resolve_player(url, html, !is_summary_large_image)
     }
 
     fn sensitive(&self, _url: &Url, html: &Html) -> Option<bool> {
@@ -334,5 +334,20 @@ impl SummarizeHandler for GenericSummarizeHandler {
             Some("summary_large_image") => Some(ThumbnailStyle::SummaryLargeImage),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn twitter_player_is_ignored_only_for_large_image() {
+        let url = Url::parse("https://example.com/").unwrap();
+        let html = parse_html(r#"<meta name="twitter:player" content="/twitter"><meta property="og:video" content="/og">"#);
+        let player_url = |is_summary_large_image| GenericSummarizeHandler.player(&url, &html, is_summary_large_image)?.url;
+
+        assert_eq!(player_url(false).as_deref(), Some("https://example.com/twitter"));
+        assert_eq!(player_url(true).as_deref(), Some("https://example.com/og"));
     }
 }
