@@ -48,7 +48,7 @@ static REDIS_CLIENT: Lazy<Option<Client>> = Lazy::new(|| {
     }
 });
 
-fn gen_key(category: &str, identifier: &str) -> String {
+fn generate_key(category: &str, identifier: &str) -> String {
     let mut key = String::new();
 
     if let Some(prefix) = &CONFIG.cache.prefix {
@@ -60,18 +60,20 @@ fn gen_key(category: &str, identifier: &str) -> String {
     key
 }
 
-pub fn get_summarize_cache(url: &str, lang: Option<String>) -> Option<String> {
+fn generate_summarize_key(url: &str, lang: Option<String>, user_agent: Option<&str>) -> String {
+    let lang = lang.unwrap_or(CONFIG.general.default_lang.clone());
+    generate_key("summarize", &format!("{url}\n{lang}\n{user_agent:?}"))
+}
+
+pub fn get_summarize_cache(url: &str, lang: Option<String>, user_agent: Option<&str>) -> Option<String> {
     let mut connection = REDIS_CLIENT.as_ref()?.get_connection().ok()?;
-    let key = gen_key(
-        "summarize",
-        format!("{}:{}", url, lang.unwrap_or(CONFIG.general.default_lang.clone())).as_str(),
-    );
+    let key = generate_summarize_key(url, lang, user_agent);
 
     tracing::debug!("Checking cache for key: {}", key);
     connection.get(&key).ok()
 }
 
-pub fn set_summarize_cache(url: &str, lang: Option<String>, content: &str, ttl: &u64) {
+pub fn set_summarize_cache(url: &str, lang: Option<String>, user_agent: Option<&str>, content: &str, ttl: &u64) {
     if ttl == &0 {
         tracing::debug!("TTL is 0, not setting cache");
         return;
@@ -82,10 +84,7 @@ pub fn set_summarize_cache(url: &str, lang: Option<String>, content: &str, ttl: 
         None => return,
     };
 
-    let key = gen_key(
-        "summarize",
-        format!("{}:{}", url, lang.unwrap_or(CONFIG.general.default_lang.clone())).as_str(),
-    );
+    let key = generate_summarize_key(url, lang, user_agent);
 
     let mut ttl = ttl;
     if ttl > &86400 {
@@ -104,7 +103,7 @@ pub fn set_summarize_cache(url: &str, lang: Option<String>, content: &str, ttl: 
 
 pub fn get_robotstxt_cache(domain: &str) -> Option<String> {
     let mut connection = REDIS_CLIENT.as_ref()?.get_connection().ok()?;
-    let key = gen_key("robotstxt", domain);
+    let key = generate_key("robotstxt", domain);
     tracing::debug!("Checking robots.txt cache for key: {}", key);
     connection.get(&key).ok()
 }
@@ -115,7 +114,7 @@ pub fn set_robotstxt_cache(domain: &str, content: &str) {
         None => return,
     };
 
-    let key = gen_key("robotstxt", domain);
+    let key = generate_key("robotstxt", domain);
     tracing::debug!("Setting robots.txt cache for key: {key} ({domain})");
 
     match connection.set_ex::<&String, &str, String>(&key, content, 86400) {

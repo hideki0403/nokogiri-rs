@@ -41,7 +41,8 @@ pub async fn summary(args: SummarizeArguments) -> Option<def::SummaryResult> {
         lang = Some(tag);
     }
 
-    let cache = cache::get_summarize_cache(url.as_str(), lang.clone());
+    let user_agent = args.user_agent.as_deref();
+    let cache = cache::get_summarize_cache(url.as_str(), lang.clone(), user_agent);
     if let Some(cached) = cache {
         tracing::debug!("Cache hit for URL: {}", url);
         return serde_json::from_str(&cached).ok();
@@ -58,11 +59,11 @@ pub async fn summary(args: SummarizeArguments) -> Option<def::SummaryResult> {
                     }
 
                     let serialized = serde_json::to_string(&s.summary).ok()?;
-                    cache::set_summarize_cache(url.as_str(), lang.clone(), &serialized, &s.cache_ttl.clamp(300, 86400));
+                    cache::set_summarize_cache(url.as_str(), lang.clone(), user_agent, &serialized, &s.cache_ttl.clamp(300, 86400));
                     Some(s.summary)
                 }
                 None => {
-                    cache::set_summarize_cache(url.as_str(), lang.clone(), "null", &300);
+                    cache::set_summarize_cache(url.as_str(), lang.clone(), user_agent, "null", &300);
                     None
                 }
             };
