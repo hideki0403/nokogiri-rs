@@ -1936,6 +1936,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "config",
+ "encoding_rs",
  "futures",
  "hickory-resolver",
  "html5ever",
