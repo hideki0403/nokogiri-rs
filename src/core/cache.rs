@@ -1,8 +1,8 @@
 use crate::config::CONFIG;
 use once_cell::sync::Lazy;
 use redis::{Client, Commands};
+use sha2::{Digest, Sha256};
 use std::process;
-use xxhash_rust::xxh64::xxh64;
 
 static REDIS_CLIENT: Lazy<Option<Client>> = Lazy::new(|| {
     let cache_config = &CONFIG.cache;
@@ -56,7 +56,7 @@ fn gen_key(category: &str, identifier: &str) -> String {
         key.push(':');
     }
 
-    key.push_str(&format!("nokogiri:{}:{}", category, xxh64(identifier.as_bytes(), 0).to_string().as_str()));
+    key.push_str(&format!("nokogiri:{}:{:x}", category, Sha256::digest(identifier)));
     key
 }
 
