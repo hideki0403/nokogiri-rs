@@ -23,7 +23,7 @@ impl SummalyHandler for BranchioHandler {
 
     async fn summarize(&self, args: &SummarizeArguments) -> Option<SummaryResultWithMetadata> {
         let mut fixed_url = args.url.clone();
-        fixed_url.set_query(Some("$web_only=true"));
+        fixed_url.query_pairs_mut().append_pair("$web_only", "true");
 
         let response = request::get(fixed_url.as_str(), &args.into()).await.ok()?.success()?;
         let ttl = &response.ttl();
