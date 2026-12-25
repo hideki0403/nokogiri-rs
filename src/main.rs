@@ -23,10 +23,10 @@ fn main() {
     });
 
     // Sentry setup
-    if core::sentry::is_sentry_enabled() {
+    let _sentry_guard = if core::sentry::is_sentry_enabled() {
         println!("Sentry logging is enabled");
 
-        let _guard = sentry::init(sentry::ClientOptions {
+        let guard = sentry::init(sentry::ClientOptions {
             dsn: core::sentry::SENTRY_DSN.clone(),
             release: sentry::release_name!(),
             ..Default::default()
@@ -37,9 +37,12 @@ fn main() {
             .with(filter)
             .with(sentry::integrations::tracing::layer())
             .init();
+
+        Some(guard)
     } else {
         tracing_subscriber::fmt().with_env_filter(filter).init();
-    }
+        None
+    };
 
     // Start server
     tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap().block_on(async {
