@@ -56,13 +56,13 @@ impl Middleware for BlockNonGlobalIpMiddleware {
 fn is_non_global_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
-            ip.is_private()
-                || is_cgnat_ipv4(ip)
-                || ip.is_loopback()
-                || ip.is_link_local()
-                || ip.is_broadcast()
-                || ip.is_unspecified()
-                || ip.is_multicast()
+            ip.is_private() ||
+                is_cgnat_ipv4(ip) ||
+                ip.is_loopback() ||
+                ip.is_link_local() ||
+                ip.is_broadcast() ||
+                ip.is_unspecified() ||
+                ip.is_multicast()
         }
         IpAddr::V6(ip) => {
             if let Some(ipv4) = ip.to_ipv4_mapped() {
