@@ -3,6 +3,7 @@ use reqwest::{Method, header::HeaderMap};
 use std::fmt::Write;
 use url::Url;
 
+mod decode;
 mod internal;
 mod ip_check;
 mod resolver;

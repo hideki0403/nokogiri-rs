@@ -1,7 +1,7 @@
 use crate::{
     config::CONFIG,
     core::{
-        request::{ip_check, resolver},
+        request::{decode::decode_body, ip_check, resolver},
         summary::def::SummarizeArguments,
     },
 };
@@ -109,9 +109,12 @@ impl ResponseWrapper {
     }
 
     pub async fn text(mut self) -> Option<String> {
+        let content_type = self.content_type();
+
         if *CONTENT_LENGTH_LIMIT == 0 {
             tracing::debug!("Content length limit is disabled, reading entire response body");
-            return self.response.text().await.ok();
+            let body = self.response.bytes().await.ok()?;
+            return decode_body(&body, content_type.as_deref());
         }
 
         let mut received_bytes = Vec::new();
@@ -135,12 +138,7 @@ impl ResponseWrapper {
         }
 
         tracing::trace!("Received {} bytes", received_bytes.len());
-        String::from_utf8(received_bytes)
-            .map_err(|e| {
-                tracing::error!("Failed to convert response body to UTF-8 string: {}", e);
-                e
-            })
-            .ok()
+        decode_body(&received_bytes, content_type.as_deref())
     }
 
     pub fn ttl(&self) -> u64 {
