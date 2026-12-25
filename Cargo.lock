@@ -1929,7 +1929,7 @@ dependencies = [
 
 [[package]]
 name = "nokogiri-rs"
-version = "2026.5.0"
+version = "2026.12.0"
 dependencies = [
  "anyhow",
  "async-trait",
