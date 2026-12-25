@@ -205,7 +205,7 @@ pub async fn execute_summarize(url: &Url, str_html: String, args: &SummarizeArgu
 
     Some(SummaryResult {
         title,
-        icon: if favicon_available { Some(favicon.unwrap().to_string()) } else { None },
+        icon: favicon.filter(|_| favicon_available).map(|url| url.to_string()),
         description,
         sitename,
         thumbnail: image,
@@ -315,8 +315,8 @@ impl SummarizeHandler for GenericSummarizeHandler {
         }
     }
 
-    fn activity_pub(&self, _url: &Url, html: &Html) -> Option<String> {
-        select_attr(html, "href", &[&selector::LINK_ALTERNATE_ACTIVITYJSON_TYPE])
+    fn activity_pub(&self, url: &Url, html: &Html) -> Option<String> {
+        select_attr(html, "href", &[&selector::LINK_ALTERNATE_ACTIVITYJSON_TYPE]).and_then(|href| resolve_absolute_url(url, &href))
     }
 
     fn fediverse_creator(&self, _url: &Url, html: &Html) -> Option<String> {

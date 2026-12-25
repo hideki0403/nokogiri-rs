@@ -71,8 +71,8 @@ pub fn text_clamp(s: &str, max_len: usize) -> String {
 
 pub fn resolve_absolute_url(base: &Url, relative: &str) -> Option<String> {
     match base.join(relative) {
-        Ok(url) => Some(url.to_string()),
-        Err(_) => None,
+        Ok(url) if matches!(url.scheme(), "http" | "https") => Some(url.to_string()),
+        _ => None,
     }
 }
 
@@ -95,6 +95,20 @@ mod tests {
             "<div class='あ'>段落 &copy;<br></div>".repeat(1000)
         );
         assert_eq!(parse_html(&html).html(), Html::parse_document(&html).html());
+    }
+
+    #[test]
+    fn only_http_urls_are_resolved() {
+        let base = Url::parse("https://example.com/dir/page").unwrap();
+        let resolve = |url| resolve_absolute_url(&base, url);
+
+        assert_eq!(resolve("image.png").as_deref(), Some("https://example.com/dir/image.png"));
+        assert_eq!(resolve("//cdn.example.com/a").as_deref(), Some("https://cdn.example.com/a"));
+        assert_eq!(resolve("http://example.com/a").as_deref(), Some("http://example.com/a"));
+
+        for url in ["javascript:alert(1)", " JaVa\nScript:alert(1)", "data:text/html,x", "file:///etc/passwd"] {
+            assert_eq!(resolve(url), None);
+        }
     }
 
     #[test]
