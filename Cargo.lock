@@ -1938,6 +1938,7 @@ dependencies = [
  "config",
  "futures",
  "hickory-resolver",
+ "html5ever",
  "htmlentity",
  "language-tags",
  "once_cell",
