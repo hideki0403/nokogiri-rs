@@ -2,6 +2,7 @@ use html5ever::{
     driver::{self, ParseOpts},
     tendril::TendrilSink,
 };
+use reqwest::StatusCode;
 use scraper::{Html, HtmlTreeSink};
 use std::{
     ops::Deref,
@@ -77,10 +78,14 @@ pub fn resolve_absolute_url(base: &Url, relative: &str) -> Option<String> {
 }
 
 pub async fn url_exists_check(url: &Option<Url>) -> bool {
-    if url.is_none() {
+    let Some(url) = url else {
         return false;
-    }
-    request::head(url.as_ref().unwrap().as_str()).await.is_ok()
+    };
+
+    // 405: HEAD is not supported
+    request::head(url.as_str())
+        .await
+        .is_ok_and(|status| status.is_success() || status == StatusCode::METHOD_NOT_ALLOWED)
 }
 
 #[cfg(test)]

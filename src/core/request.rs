@@ -1,5 +1,5 @@
 use anyhow::Result;
-use reqwest::{Method, header::HeaderMap};
+use reqwest::{Method, StatusCode};
 use std::fmt::Write;
 use url::Url;
 
@@ -28,9 +28,9 @@ pub async fn get(url: &str, options: &RequestOptions) -> Result<ResponseWrapper>
     Ok(response?.into())
 }
 
-pub async fn head(url: &str) -> Result<HeaderMap> {
+pub async fn head(url: &str) -> Result<StatusCode> {
     let response = internal::send(Method::HEAD, url, None).await?;
-    Ok(response.headers().clone())
+    Ok(response.status())
 }
 
 pub fn add_cookie(url: &Url, cookie_str: &str) {
