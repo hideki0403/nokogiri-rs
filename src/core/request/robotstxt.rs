@@ -43,7 +43,7 @@ pub async fn is_allowed_scraping(url: &Url) -> bool {
     let result = fetch(domain, url).await;
     if result.failed || result.content.is_none() {
         if !result.disallowed {
-            cache::set_robotstxt_cache(domain, "");
+            cache::set_robotstxt_cache(domain, "").await;
         }
 
         return !result.disallowed;
@@ -55,7 +55,7 @@ pub async fn is_allowed_scraping(url: &Url) -> bool {
 
     if !result.cached {
         let x = if parsed.is_ok() { txt } else { "" };
-        cache::set_robotstxt_cache(domain, x);
+        cache::set_robotstxt_cache(domain, x).await;
     }
 
     parsed.map_or(true, |robot| robot.allowed(url.path()))
@@ -71,7 +71,7 @@ fn limit_size(content: &str) -> &str {
 }
 
 async fn fetch(domain: &str, url: &Url) -> RobotsTxt {
-    if let Some(cached) = cache::get_robotstxt_cache(domain) {
+    if let Some(cached) = cache::get_robotstxt_cache(domain).await {
         tracing::debug!("Robots.txt cache hit for domain: {}", domain);
         return RobotsTxt::success(cached, true);
     }

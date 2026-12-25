@@ -51,5 +51,6 @@ fn main() {
 }
 
 async fn run() {
+    core::cache::check_connection().await;
     server::listen().await;
 }
