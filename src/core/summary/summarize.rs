@@ -1,5 +1,5 @@
 use crate::core::{
-    request,
+    request::{self, ResponseWrapper},
     summary::{
         def::*,
         selector,
@@ -159,12 +159,13 @@ pub fn resolve_player(url: &Url, html: &Html, search_with_twitter_player: bool) 
     })
 }
 
-pub async fn generic_summarize(url: &Url, str_html: String, args: &SummarizeArguments) -> Option<SummaryResult> {
-    execute_summarize(url, str_html, args, &GenericSummarizeHandler).await
+pub async fn generic_summarize(response: ResponseWrapper, args: &SummarizeArguments) -> Option<SummaryResult> {
+    execute_summarize(response, args, &GenericSummarizeHandler).await
 }
 
-pub async fn execute_summarize(url: &Url, str_html: String, args: &SummarizeArguments, handler: &dyn SummarizeHandler) -> Option<SummaryResult> {
-    let html = parse_html(&str_html);
+pub async fn execute_summarize(response: ResponseWrapper, args: &SummarizeArguments, handler: &dyn SummarizeHandler) -> Option<SummaryResult> {
+    let url = &response.response.url().clone();
+    let html = parse_html(&response.text().await?);
 
     let title = handler.title(url, &html);
     if title.is_none() {

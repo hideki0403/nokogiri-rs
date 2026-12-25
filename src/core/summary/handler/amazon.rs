@@ -39,8 +39,7 @@ impl SummalyHandler for AmazonHandler {
 
         let response = request::get(args.url.as_str(), &options).await.ok()?.success()?;
 
-        let body = response.text().await?;
-        let summarized = summarize::execute_summarize(&args.url, body, args, &AmazonSummarizeHandler).await?;
+        let summarized = summarize::execute_summarize(response, args, &AmazonSummarizeHandler).await?;
 
         Some(SummaryResultWithMetadata {
             summary: summarized,

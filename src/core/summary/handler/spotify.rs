@@ -27,7 +27,7 @@ impl SummalyHandler for SpotifyHandler {
         options.user_agent = request::UserAgentList::TwitterBot;
 
         let response = request::get(url.as_str(), &options).await.ok()?.success()?;
-        let summarized = summarize::execute_summarize(url, response.text().await?, args, &SpotifySummarizeHandler).await?;
+        let summarized = summarize::execute_summarize(response, args, &SpotifySummarizeHandler).await?;
 
         Some(SummaryResultWithMetadata {
             summary: summarized,

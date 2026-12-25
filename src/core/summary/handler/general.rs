@@ -32,7 +32,7 @@ impl SummalyHandler for GeneralHandler {
 
         let response = request::get(url.as_str(), &args.into()).await.ok()?.success()?;
         let ttl = &response.ttl();
-        let summarized = summarize::generic_summarize(url, response.text().await?, args).await?;
+        let summarized = summarize::generic_summarize(response, args).await?;
 
         Some(SummaryResultWithMetadata {
             summary: summarized,

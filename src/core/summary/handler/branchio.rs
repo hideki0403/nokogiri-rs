@@ -27,7 +27,7 @@ impl SummalyHandler for BranchioHandler {
 
         let response = request::get(fixed_url.as_str(), &args.into()).await.ok()?.success()?;
         let ttl = &response.ttl();
-        let summarized = summarize::generic_summarize(&fixed_url, response.text().await?, args).await?;
+        let summarized = summarize::generic_summarize(response, args).await?;
 
         Some(SummaryResultWithMetadata {
             summary: summarized,
