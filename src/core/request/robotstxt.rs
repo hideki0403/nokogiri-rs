@@ -5,6 +5,8 @@ use crate::core::{
 use reqwest::StatusCode;
 use url::Url;
 
+const MAX_ROBOTS_TXT_SIZE: usize = 128 * 1024;
+
 struct RobotsTxt {
     content: Option<String>,
     cached: bool,
@@ -47,15 +49,25 @@ pub async fn is_allowed_scraping(url: &Url) -> bool {
         return !result.disallowed;
     }
 
-    let txt = result.content.unwrap();
+    let content = result.content.unwrap();
+    let txt = limit_size(&content);
     let parsed = texting_robots::Robot::new("SummalyBot", txt.as_bytes());
 
     if !result.cached {
-        let x = if parsed.is_ok() { txt } else { "".to_string() };
-        cache::set_robotstxt_cache(domain, &x);
+        let x = if parsed.is_ok() { txt } else { "" };
+        cache::set_robotstxt_cache(domain, x);
     }
 
     parsed.map_or(true, |robot| robot.allowed(url.path()))
+}
+
+fn limit_size(content: &str) -> &str {
+    if content.len() <= MAX_ROBOTS_TXT_SIZE {
+        return content;
+    }
+
+    let head = &content[..content.floor_char_boundary(MAX_ROBOTS_TXT_SIZE)];
+    &head[..head.rfind(['\n', '\r']).unwrap_or(0)]
 }
 
 async fn fetch(domain: &str, url: &Url) -> RobotsTxt {
@@ -100,4 +112,28 @@ async fn fetch(domain: &str, url: &Url) -> RobotsTxt {
     };
 
     RobotsTxt::success(content, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_robots_txt_is_kept() {
+        let content = "User-agent: *\nDisallow: /private";
+        assert_eq!(limit_size(content), content);
+    }
+
+    #[test]
+    fn large_robots_txt_is_cut_at_line_break() {
+        let line = "Disallow: /private";
+        let limited = limit_size(&format!("{line}\n").repeat(MAX_ROBOTS_TXT_SIZE)).to_string();
+        assert!(limited.len() <= MAX_ROBOTS_TXT_SIZE);
+        assert!(limited.lines().all(|x| x == line));
+    }
+
+    #[test]
+    fn large_robots_txt_can_be_cut_inside_multibyte_char() {
+        assert_eq!(limit_size(&"あ".repeat(MAX_ROBOTS_TXT_SIZE)), "");
+    }
 }
