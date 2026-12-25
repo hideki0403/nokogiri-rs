@@ -24,11 +24,8 @@ static ACTIVE_HANDLERS: Lazy<Vec<&'static dyn def::SummalyHandler>> = Lazy::new(
     handlers
 });
 
-pub async fn summary(args: SummarizeArguments) -> Option<def::SummaryResult> {
-    let url = &args.url;
-    let mut lang = args.lang.clone();
-
-    if let Some(ref l) = lang {
+pub async fn summary(mut args: SummarizeArguments) -> Option<def::SummaryResult> {
+    if let Some(l) = &args.lang {
         let parsed_tag = LanguageTag::parse(l);
         if parsed_tag.is_err() {
             tracing::error!("Invalid language code: {}", l);
@@ -40,11 +37,12 @@ pub async fn summary(args: SummarizeArguments) -> Option<def::SummaryResult> {
             tag = "ja-JP".to_string();
         }
 
-        lang = Some(tag);
+        args.lang = Some(tag);
     }
 
+    let url = &args.url;
     let user_agent = args.user_agent.as_deref();
-    let cache = cache::get_summarize_cache(url.as_str(), lang.clone(), user_agent).await;
+    let cache = cache::get_summarize_cache(url.as_str(), args.lang.clone(), user_agent).await;
     if let Some(cached) = cache {
         tracing::debug!("Cache hit for URL: {}", url);
         return serde_json::from_str(&cached).ok();
@@ -68,11 +66,11 @@ pub async fn summary(args: SummarizeArguments) -> Option<def::SummaryResult> {
                     }
 
                     let serialized = serde_json::to_string(&s.summary).ok()?;
-                    cache::set_summarize_cache(url.as_str(), lang.clone(), user_agent, &serialized, &s.cache_ttl.clamp(300, 86400)).await;
+                    cache::set_summarize_cache(url.as_str(), args.lang.clone(), user_agent, &serialized, &s.cache_ttl.clamp(300, 86400)).await;
                     Some(s.summary)
                 }
                 None => {
-                    cache::set_summarize_cache(url.as_str(), lang.clone(), user_agent, "null", &300).await;
+                    cache::set_summarize_cache(url.as_str(), args.lang.clone(), user_agent, "null", &300).await;
                     None
                 }
             };
