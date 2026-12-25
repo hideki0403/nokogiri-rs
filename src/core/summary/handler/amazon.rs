@@ -12,7 +12,7 @@ use regex::Regex;
 use scraper::{Html, Selector};
 use url::Url;
 
-static DOMAIN_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(www\.)?((amazon(\.co|com)?(\.[a-z]{2})?|amzn\.[a-z]{2,4}))$").unwrap());
+static DOMAIN_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(www\.)?(amazon\.(com|(com?\.)?[a-z]{2})|amzn\.[a-z]{2,4})$").unwrap());
 
 static SELECTOR_ID_ADULT_WARNING: Lazy<Selector> = Lazy::new(|| selector::s("#adultWarning"));
 
@@ -103,5 +103,39 @@ impl SummarizeHandler for AmazonSummarizeHandler {
 
     fn thumbnail_style(&self, _url: &Url, _html: &Html) -> Option<ThumbnailStyle> {
         Some(ThumbnailStyle::SummaryLargeImage)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_amazon_domains_are_accepted() {
+        let test = |host| AmazonHandler.test(&Url::parse(&format!("https://{host}/")).unwrap());
+
+        for host in [
+            "amazon.com",
+            "www.amazon.com",
+            "www.amazon.co.jp",
+            "www.amazon.com.br",
+            "www.amazon.com.au",
+            "www.amazon.de",
+            "amzn.to",
+            "amzn.asia",
+        ] {
+            assert!(test(host), "{host}");
+        }
+
+        for host in [
+            "amazoncom.de",
+            "amazon",
+            "amazon.example.com",
+            "amazon.com.example.com",
+            "notamazon.com",
+            "aws.amazon.com",
+        ] {
+            assert!(!test(host), "{host}");
+        }
     }
 }
